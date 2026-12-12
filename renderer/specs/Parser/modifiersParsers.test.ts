@@ -1,4 +1,4 @@
-import { testExports } from "@/parser/Parser";
+import { __testExports } from "@/parser/Parser";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setupTests } from "@specs/vitest.setup";
 import {
@@ -38,13 +38,12 @@ describe("[e2e] parseModifiers", () => {
   ])(
     "%#, Each mod section is recognized",
     (testItem: TestItem, modifierSections: number[]) => {
-      const sections = testExports.itemTextToSections(testItem.rawText);
+      const sections = __testExports.itemTextToSections(testItem.rawText);
       const parsedItem: ParsedItem = {
         rarity: testItem.rarity,
         category: testItem.category,
         itemLevel: testItem.itemLevel,
         isUnidentified: false,
-        isCorrupted: false,
         newMods: [],
         statsByType: [],
         unknownModifiers: [],
@@ -54,7 +53,7 @@ describe("[e2e] parseModifiers", () => {
       };
 
       modifierSections.forEach((section) => {
-        const res = testExports.parseModifiers(sections[section], parsedItem);
+        const res = __testExports.parseModifiers(sections[section], parsedItem);
         expect(res).toBe("SECTION_PARSED");
       });
     },
@@ -131,13 +130,12 @@ describe("[e2e] parseModifiers", () => {
       section: number,
       expectedCount: number,
     ) => {
-      const sections = testExports.itemTextToSections(testItem.rawText);
+      const sections = __testExports.itemTextToSections(testItem.rawText);
       const parsedItem: ParsedItem = {
         rarity: testItem.rarity,
         category: testItem.category,
         itemLevel: testItem.itemLevel,
         isUnidentified: false,
-        isCorrupted: false,
         newMods: [],
         statsByType: [],
         unknownModifiers: [],
@@ -146,7 +144,7 @@ describe("[e2e] parseModifiers", () => {
         rawText: undefined!,
       };
 
-      const res = testExports.parseModifiers(sections[section], parsedItem);
+      const res = __testExports.parseModifiers(sections[section], parsedItem);
       expect(res).toBe("SECTION_PARSED");
       expect(parsedItem.newMods.length).toBe(expectedCount);
       expect(parsedItem.unknownModifiers.length).toBe(0);
@@ -180,7 +178,7 @@ Gain 21(21-27) Mana per enemy killed
 18(17-19)% increased Attack Speed
 `;
 
-    const res = testExports.parseModifiers(section.split("\n"), parsedItem);
+    const res = __testExports.parseModifiers(section.split("\n"), parsedItem);
     expect(res).toBe("SECTION_PARSED");
   });
 
@@ -189,7 +187,7 @@ Gain 21(21-27) Mana per enemy killed
 Loads an additional bolt
 `;
 
-    const res = testExports.parseModifiers(section.split("\n"), parsedItem);
+    const res = __testExports.parseModifiers(section.split("\n"), parsedItem);
     expect(res).toBe("SECTION_PARSED");
     expect(parsedItem.newMods.length).toBe(1);
     expect(parsedItem.unknownModifiers.length).toBe(0);
@@ -200,7 +198,7 @@ Loads an additional bolt
     const section = `Grants Skill: Level 18 Cackling Companions
 `;
 
-    const res = testExports.parseModifiers(section.split("\n"), parsedItem);
+    const res = __testExports.parseModifiers(section.split("\n"), parsedItem);
     expect(res).toBe("SECTION_PARSED");
     expect(parsedItem.newMods.length).toBe(1);
     expect(parsedItem.unknownModifiers.length).toBe(0);
@@ -212,7 +210,7 @@ Loads an additional bolt
 Gain 24 Mana per enemy killed (rune)
 `;
 
-    const res = testExports.parseModifiers(section.split("\n"), parsedItem);
+    const res = __testExports.parseModifiers(section.split("\n"), parsedItem);
     expect(res).toBe("SECTION_PARSED");
     expect(parsedItem.newMods.length).toBe(1);
     expect(parsedItem.unknownModifiers.length).toBe(0);
@@ -223,7 +221,7 @@ Gain 24 Mana per enemy killed (rune)
     const section = `45% increased Elemental Damage with Attacks (enchant)
 `;
 
-    const res = testExports.parseModifiers(section.split("\n"), parsedItem);
+    const res = __testExports.parseModifiers(section.split("\n"), parsedItem);
     expect(res).toBe("SECTION_PARSED");
   });
 
@@ -232,7 +230,7 @@ Gain 24 Mana per enemy killed (rune)
 Allocates Core of the Guardian — Unscalable Value
 `;
 
-    const res = testExports.parseModifiers(section.split("\n"), parsedItem);
+    const res = __testExports.parseModifiers(section.split("\n"), parsedItem);
     expect(res).toBe("SECTION_PARSED");
     expect(parsedItem.newMods.length).toBe(1);
     expect(parsedItem.unknownModifiers.length).toBe(0);

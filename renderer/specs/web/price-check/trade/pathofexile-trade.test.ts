@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { init } from "@/assets/data";
 import {
-  testExports,
+  __testExports,
   DisplayItemLine,
 } from "@/web/price-check/trade/pathofexile-trade";
 import { setupTests } from "@specs/vitest.setup";
@@ -26,7 +26,7 @@ describe("pathofexile-trade tooltip parsing", () => {
   });
 
   it("preserves affix tiers for listing tooltip modifiers", () => {
-    const displayItem = testExports.parseFetchResult(
+    const displayItem = __testExports.parseFetchResult(
       getFetchResult("65c7c4e8"),
     );
     const tiers = getTiers(displayItem!.explicitMods);
@@ -35,7 +35,7 @@ describe("pathofexile-trade tooltip parsing", () => {
   });
 
   it("reuses the same affix tier for hybrid modifier lines", () => {
-    const displayItem = testExports.parseFetchResult(
+    const displayItem = __testExports.parseFetchResult(
       getFetchResult("ece06af2"),
     );
     const tiers = getTiers(displayItem!.explicitMods);
@@ -44,7 +44,7 @@ describe("pathofexile-trade tooltip parsing", () => {
   });
 
   it("can do many tiers to one mod", () => {
-    const displayItem = testExports.parseFetchResult(
+    const displayItem = __testExports.parseFetchResult(
       getFetchResult("2fa2f1ee"),
     );
     const tiers = getTiers(displayItem!.explicitMods);
@@ -53,7 +53,9 @@ describe("pathofexile-trade tooltip parsing", () => {
   });
 
   it("can do many mods from one tier", () => {
-    const displayItem = testExports.parseFetchResult(getFetchResult("91c9f13"));
+    const displayItem = __testExports.parseFetchResult(
+      getFetchResult("91c9f13"),
+    );
     const tiers = getTiers(displayItem!.explicitMods);
 
     expect(tiers).toEqual(["P19", "S1", "S1", "S1"]);

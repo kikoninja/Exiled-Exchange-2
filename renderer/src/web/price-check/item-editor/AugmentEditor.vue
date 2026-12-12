@@ -8,11 +8,11 @@
           :key="`${index}+${augment?.refName}`"
         >
           <div
-            class="rounded-full bg-opacity-50 border-2 border-transparent"
+            class="rounded-full border-2 border-transparent bg-opacity-50"
             :class="{
-              'hover:bg-gray-700 hover:border-gray-500 cursor-pointer':
+              'cursor-pointer hover:border-gray-500 hover:bg-gray-700':
                 selectedAugment && (augment === null || !augment.socketBound),
-              'border-red-900 cursor-not-allowed': augment?.socketBound,
+              'cursor-not-allowed border-red-900': augment?.socketBound,
             }"
           >
             <img
@@ -20,7 +20,7 @@
                 augment ? augment.icon : '/images/augments/empty-socket.png'
               "
               :title="augment?.name"
-              class="w-8 h-8"
+              class="h-8 w-8"
               :onclick="() => replaceAugment(index)"
             />
           </div>
@@ -28,7 +28,7 @@
       </div>
       <div class="flex items-center gap-x-1">
         <!-- price of augments -->
-        <i class="fas fa-arrow-right text-gray-600 px-1 text-sm" />
+        <i class="fas fa-arrow-right px-1 text-sm text-gray-600" />
         <item-sum-price
           :items="
             item.augmentSockets.augments.map((augment) =>
@@ -116,9 +116,52 @@
         </template>
       </ui-tabs>
     </div>
-    <!-- <div>hey do something</div> -->
+    <hr class="my-2 border-gray-700" />
+    <div class="flex flex-row justify-between">
+      <div class="flex flex-row gap-1">
+        <div>{{ t(":save_type") }}</div>
+        <select v-model="saveType" class="w-28 rounded bg-gray-700 p-1">
+          <option value="class">
+            {{ item.category ?? "Unknown" }}
+          </option>
+          <option
+            v-if="item.category === 'Wand' || item.category === 'Staff'"
+            value="casterWeapon"
+          >
+            {{ t(":caster_weapon") }}
+          </option>
+          <option v-if="isMartialWeapon" value="martialWeapon">
+            {{ t(":martial_weapon") }}
+          </option>
+          <option v-if="isArmour" value="armour">{{ t(":armour") }}</option>
+          <option value="all">{{ t(":all") }}</option>
+        </select>
+      </div>
+      <div class="flex flex-row gap-1">
+        <button
+          @click="handleClear"
+          class="btn hover:bg-red-800 active:bg-gray-900"
+        >
+          {{ t(":clear") }}
+        </button>
+
+        <button
+          v-if="saveButtonState === 'save'"
+          @click="handleSave"
+          class="btn hover:bg-green-800 active:bg-gray-900"
+        >
+          {{ t(":save") }}
+        </button>
+        <button
+          v-else-if="saveButtonState === 'confirm'"
+          class="btn bg-green-500 active:bg-green-900"
+        >
+          {{ t(":confirm") }}
+        </button>
+      </div>
+    </div>
   </div>
-  <div v-else class="bg-purple-700 text-green-600 border border-green-600">
+  <div v-else class="border border-green-600 bg-purple-700 text-green-600">
     no augments available for item
   </div>
 </template>
@@ -126,7 +169,14 @@
 <script lang="ts">
 import { AugmentGroup, GROUPED_AUGMENTS, ITEM_BY_REF } from "@/assets/data";
 import { ItemCategory, ParsedItem } from "@/parser";
-import { defineComponent, PropType, ref, shallowRef, watch } from "vue";
+import {
+  computed,
+  defineComponent,
+  PropType,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
 import ItemSumPrice from "@/web/ui/ItemSumPrice.vue";
 import UiTabs from "@/web/ui/UiTabs.vue";
 import AugmentsList from "./AugmentsList.vue";
@@ -134,6 +184,10 @@ import { useAugment, getCategoryGroups } from "./augment";
 import { AppConfig } from "@/web/Config";
 import { EditorItem } from "@/parser/ParsedItem";
 import { buildEditorItems } from "@/parser/augment-builder";
+import { AugmentSaveType } from "./item-editor";
+import { useI18nNs } from "@/web/i18n";
+import { PriceCheckWidget } from "@/web/overlay/widgets";
+import { ARMOUR, MARTIAL_WEAPON } from "@/parser/meta";
 
 export default defineComponent({
   props: {
@@ -151,13 +205,18 @@ export default defineComponent({
     const runeTab = shallowRef("Greater");
     const soulCoreTab = shallowRef("Normal");
 
-    const selectedAugment = shallowRef<EditorItem | undefined>(
-      // TODO: see if this can be better
-      buildEditorItems(
+    const saveType = shallowRef<AugmentSaveType>(AugmentSaveType.Class);
+    const saveButtonState = shallowRef<"save" | "confirm">("save");
+
+    const selectedAugment = shallowRef<EditorItem | undefined>();
+    // TODO: see if this can be better
+    function resetSelectedAugment() {
+      selectedAugment.value = buildEditorItems(
         [ITEM_BY_REF("ITEM", "Greater Iron Rune")![0]],
         props.item?.category ?? ItemCategory.Unknown,
-      )[0],
-    );
+      )[0];
+    }
+    resetSelectedAugment();
 
     const augmentCache = new Map<ItemCategory, AugmentGroup<EditorItem>>();
     const displayGroups = ref<AugmentGroup<EditorItem> | null>(null);
@@ -192,16 +251,53 @@ export default defineComponent({
         const augmentData = getCategoryGroups(GROUPED_AUGMENTS, curr);
         augmentCache.set(curr, augmentData);
         displayGroups.value = augmentData;
+        resetSelectedAugment();
       },
       { immediate: true },
     );
+    const savedConfig = computed(
+      () => AppConfig<PriceCheckWidget>("price-check")!.savedAugments,
+    );
+
+    function getSaveType() {
+      switch (saveType.value) {
+        case AugmentSaveType.Class:
+          return props.item?.category ?? "Unknown";
+        case AugmentSaveType.CasterWeapon:
+          return "casterWeapon";
+        case AugmentSaveType.MartialWeapon:
+          return "martialWeapon";
+        case AugmentSaveType.Armour:
+          return "armour";
+        case AugmentSaveType.All:
+          return "all";
+        default:
+          return props.item?.category ?? "Unknown";
+      }
+    }
+
+    function handleSave() {
+      const s = getSaveType();
+      savedConfig.value[s] =
+        props.item?.augmentSockets?.augments.map((a) => a?.refName ?? null) ??
+        [];
+    }
+    function handleClear() {
+      const s = getSaveType();
+      savedConfig.value[s] = [];
+    }
+
+    const { t } = useI18nNs("item_editor");
 
     return {
+      t,
       mainTab,
       runeTab,
       soulCoreTab,
       selectedAugment,
       displayGroups,
+      saveType,
+      saveButtonState,
       replaceAugment: (index: number) => {
         if (
           !props.item?.augmentSockets ||
@@ -216,6 +312,18 @@ export default defineComponent({
       selectAugment: (augment: EditorItem) => {
         selectedAugment.value = augment;
       },
+      handleSave,
+      handleClear,
+      isMartialWeapon: computed(
+        () =>
+          props.item &&
+          props.item.category &&
+          MARTIAL_WEAPON.has(props.item.category),
+      ),
+      isArmour: computed(
+        () =>
+          props.item && props.item.category && ARMOUR.has(props.item.category),
+      ),
     };
   },
 });

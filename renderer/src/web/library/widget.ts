@@ -189,6 +189,7 @@ function arrayToCsvString(arr: ShortMod[]) {
   return `"${json.replaceAll("'", "\\'").replaceAll('"', "'")}"`;
 }
 
-export const testExports = {
+// eslint-disable-next-line @typescript-eslint/naming-convention
+export const __testExports = {
   modFilter,
 };

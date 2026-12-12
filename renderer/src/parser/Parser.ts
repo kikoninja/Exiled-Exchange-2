@@ -42,12 +42,12 @@ import {
 } from "./advanced-mod-desc";
 import { calcPropPercentile, QUALITY_STATS } from "./calc-q20";
 import { AppConfig } from "@/web/Config";
-import { buildEditorItems } from "./augment-builder";
+import { buildEditorItems, getSavedAugments } from "./augment-builder";
+import { useAugment } from "@/web/price-check/item-editor/augment";
+import { avg, combinations } from "./utils";
 
 type SectionParseResult =
-  | "SECTION_PARSED"
-  | "SECTION_SKIPPED"
-  | "PARSER_SKIPPED";
+  "SECTION_PARSED" | "SECTION_SKIPPED" | "PARSER_SKIPPED";
 
 type ParserFn = (section: string[], item: ParserState) => SectionParseResult;
 type VirtualParserFn = (item: ParserState) => Result<never, string> | void;
@@ -229,6 +229,8 @@ export function parseClipboard(clipboard: string): Result<ParsedItem, string> {
 
 function itemTextToSections(text: string) {
   performance.mark("itemTextToSections");
+  const ZWSP = "\u200b"; // gem icons representation in copied text
+  text = text.replaceAll(ZWSP, "");
   const lines = text.split(/\r?\n/);
   if (lines[lines.length - 1] === "") {
     lines.pop();
@@ -545,6 +547,8 @@ function parseNamePlate(section: string[]) {
     if (line && section.unshift(line) && isItemMissingItemClass(section)) {
       missingItemClass = true;
     } else {
+      // figure out if this was an issue with wrong language, or a bug
+      console.log(section);
       const langFound = LANGUAGE_DETECTOR.find(({ rarityLine }) =>
         section[1].startsWith(rarityLine),
       );
@@ -581,7 +585,6 @@ function parseNamePlate(section: string[]) {
     name,
     baseType,
     isUnidentified: false,
-    isCorrupted: false,
     newMods: [],
     statsByType: [],
     unknownModifiers: [],
@@ -661,14 +664,14 @@ function parseInfluence(section: string[], item: ParsedItem) {
 // #region Small Sections
 function parseCorrupted(section: string[], item: ParsedItem) {
   performance.mark("parseCorrupted");
-  if (
-    section[0].trim() === _$.CORRUPTED ||
-    section[0].trim() === _$.DOUBLE_CORRUPTED
-  ) {
-    item.isCorrupted = true;
+  if (section[0].trim() === _$.CORRUPTED) {
+    item.isCorrupted = {};
+    return "SECTION_PARSED";
+  } else if (section[0].trim() === _$.DOUBLE_CORRUPTED) {
+    item.isCorrupted = { twice: true };
     return "SECTION_PARSED";
   } else if (section[0] === _$.UNMODIFIABLE) {
-    item.isCorrupted = true;
+    item.isCorrupted = {};
     item.isUnmodifiable = true;
     return "SECTION_PARSED";
   }
@@ -727,6 +730,7 @@ function parseRequirements(section: string[], item: ParsedItem) {
   }
 
   const match = section[0].match(_$.REQUIRES_LINE);
+  // TODO: remove once validated in other langs
   if (!match) {
     throw new Error("Failed to parse requirements");
   }
@@ -746,6 +750,37 @@ function parseTalismanTier(section: string[], item: ParsedItem) {
   if (section[0].startsWith(_$.TALISMAN_TIER)) {
     item.talismanTier = Number(section[0].slice(_$.TALISMAN_TIER.length));
     return "SECTION_PARSED";
+  }
+  return "SECTION_SKIPPED";
+}
+
+// disabling cause of https://github.com/Kvan7/Exiled-Exchange-2/issues/954
+// will come back if vaal gems are added later, will need to be reworked completely
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function parseVaalGemName(section: string[], item: ParserState) {
+  performance.mark("parseVaalGemName");
+  if (item.category !== ItemCategory.Gem) return "PARSER_SKIPPED";
+
+  // TODO blocked by https://www.pathofexile.com/forum/view-thread/3231236
+  if (section.length === 1) {
+    let gemName: string | undefined;
+    if (ITEM_BY_REF("GEM", section[0])) {
+      gemName = section[0];
+    } else if (ITEM_BY_TRANSLATED("GEM", section[0])) {
+      gemName = section[0];
+    }
+    if (gemName) {
+      let gemItem = ITEM_BY_REF("GEM", gemName);
+      if (!gemItem || !gemItem.length) {
+        gemItem = ITEM_BY_TRANSLATED("GEM", gemName);
+      }
+      if (!gemItem || !gemItem.length) {
+        return "SECTION_SKIPPED";
+      }
+
+      item.name = gemItem![0].refName;
+      return "SECTION_PARSED";
+    }
   }
   return "SECTION_SKIPPED";
 }
@@ -819,15 +854,19 @@ function parseAugmentSockets(section: string[], item: ParsedItem) {
       item.augmentSockets = {
         empty: 0,
         current,
+        available: current,
         normal: categoryMax,
-        augments: Array(categoryMax).fill(null),
+        augments: Array(current).fill(null),
       };
     } else {
       item.augmentSockets = {
         empty: 0,
         current,
+        available: current,
         normal: categoryMax,
-        augments: Array(categoryMax).fill(null),
+        augments: Array(categoryMax > current ? categoryMax : current).fill(
+          null,
+        ),
       };
     }
 
@@ -838,6 +877,7 @@ function parseAugmentSockets(section: string[], item: ParsedItem) {
     item.augmentSockets = {
       empty: categoryMax,
       current: 0,
+      available: 0,
       normal: categoryMax,
       augments: Array(categoryMax).fill(null),
     };
@@ -1287,17 +1327,34 @@ function applyAugmentSockets(item: ParsedItem) {
     const augmentMods = item.newMods.filter(
       (mod) => mod.info.type === ModifierType.Augment,
     );
-    const augmentStats = item.statsByType.filter(
-      (calc) => calc.type === ModifierType.Augment,
-    );
-    const augments: Array<EditorItem | null> = augmentMods
-      .map((mod) => {
-        const stat = augmentStats.find(
-          (stat) => stat.sources[0].stat === mod.stats[0],
-        );
-        if (!stat) return [];
+    const augmentStats = item.statsByType
+      .filter((calc) => calc.type === ModifierType.Augment)
+      .filter((calc) => !calc.stat.ref.startsWith("Bonded"));
+
+    let statCombinations = combinations(augmentStats)
+      .filter((f) => f.length)
+      .toSorted((a, b) => b.length - a.length);
+    const augs: BaseType[][] = [];
+    for (let i = 0; i < statCombinations.length;) {
+      const foundAugs = determineAugments(augmentMods[0], statCombinations[i]);
+      if (foundAugs.length) {
+        augs.push(foundAugs);
+        for (const combStat of statCombinations[i]) {
+          // drop any that we use here
+          statCombinations = statCombinations.filter(
+            (f) => f.find((s) => s === combStat) === undefined,
+          );
+        }
+        i = 0;
+        continue;
+      }
+      i++;
+    }
+
+    const augments: Array<EditorItem | null> = augs
+      .map((augGroup) => {
         return buildEditorItems(
-          determineAugments(mod, stat),
+          augGroup,
           item.category ?? ItemCategory.Unknown,
           true,
         );
@@ -1325,6 +1382,46 @@ function applyAugmentSockets(item: ParsedItem) {
       (augment) => augment === null,
     ).length;
     item.augmentSockets.augments = augments;
+    item.augmentSockets.available = augments.filter(
+      (aug) => aug == null || !aug.socketBound,
+    ).length;
+  }
+
+  if (
+    item.augmentSockets &&
+    (item.augmentSockets.empty === item.augmentSockets.normal ||
+      (item.augmentSockets.empty === item.augmentSockets.current &&
+        item.augmentSockets.current > item.augmentSockets.normal)) &&
+    item.rarity !== ItemRarity.Unique
+  ) {
+    // fill sockets, if all are empty && if chosen (also maybe check setting to enable it)
+    const augmentBases = getSavedAugments(item);
+    const editorItems = augmentBases.map((base) => {
+      if (!base) return null;
+      return buildEditorItems([base], item.category ?? ItemCategory.Unknown)[0];
+    });
+    if (!editorItems.length || editorItems.every((item) => item === null)) {
+      return;
+    }
+    // fill the correct number of sockets
+    const allSameAugment = new Set(augmentBases).size === 1;
+    const augmentCountToApply =
+      itemIsModifiable(item) &&
+      item.augmentSockets.normal > item.augmentSockets.current
+        ? item.augmentSockets.normal
+        : item.augmentSockets.current;
+
+    if (allSameAugment) {
+      const augmentToApply = editorItems[0];
+      for (let i = 0; i < augmentCountToApply; i++) {
+        useAugment(item, augmentToApply!, i);
+      }
+    } else {
+      for (let i = 0; i < augmentCountToApply; i++) {
+        if (!editorItems[i]) continue;
+        useAugment(item, editorItems[i]!, i);
+      }
+    }
   }
 }
 
@@ -1769,15 +1866,11 @@ export function parseStatsFromMod(
   const statIterator = linesToStatStrings(lines);
   let stat = statIterator.next();
   while (!stat.done) {
-    if (item.info.refName === "From Nothing") {
-      stat.value.string = stat.value.string.replace("()", "");
-    }
-
-    const parsedStat = tryParseTranslation(
-      stat.value,
-      modifier.info.type,
-      item.category,
-    );
+    const parsedStat = tryParseTranslation(stat.value, modifier.info.type, {
+      itemCategory: item.category,
+      itemRarity: item.rarity,
+      refName: item.info.refName,
+    });
 
     // fully skip builtin skills
     if (
@@ -1975,6 +2068,10 @@ export function getMaxSockets(item: ParsedItem) {
     case ItemCategory.Wand:
     case ItemCategory.Buckler:
     case ItemCategory.Sceptre:
+    case ItemCategory.Trap:
+    case ItemCategory.TowerShield:
+    case ItemCategory.Targe:
+    case ItemCategory.CrestShield:
       return 1;
     default:
       return 0;
@@ -1992,6 +2089,9 @@ export function isArmourOrWeaponOrCaster(
     case ItemCategory.Shield:
     case ItemCategory.Focus:
     case ItemCategory.Buckler:
+    case ItemCategory.TowerShield:
+    case ItemCategory.Targe:
+    case ItemCategory.CrestShield:
       return "armour";
     case ItemCategory.OneHandedAxe:
     case ItemCategory.OneHandedMace:
@@ -2009,6 +2109,7 @@ export function isArmourOrWeaponOrCaster(
     case ItemCategory.Spear:
     case ItemCategory.Flail:
     case ItemCategory.Talisman:
+    case ItemCategory.Trap:
       return "weapon";
     case ItemCategory.Wand:
     case ItemCategory.Staff:
@@ -2024,6 +2125,7 @@ function modifiedBfs(
   available: number[],
 ): number[] | null {
   if (remaining === 0) return [...combo];
+  if (combo.length >= 7 || available.length > 8) return [];
 
   let best: number[] | null = null;
   for (const augValue of available) {
@@ -2062,19 +2164,54 @@ function modifiedBfs(
 
 function determineAugments(
   mod: ParsedModifier,
-  statCalc: StatCalculated,
+  statCalcs: StatCalculated[],
 ): BaseType[] {
   if (mod.info.type !== ModifierType.Augment) return [];
-  const augmentAppliedValue = statCalc.sources[0].contributes?.value;
+  const augmentAppliedValue = statCalcs
+    .map((s) => s.sources[0].contributes?.value)
+    .filter((v) => v !== undefined);
 
-  const augmentTradeId = statCalc.stat.trade.ids[ModifierType.Augment][0];
-  const possibleAugments = AUGMENT_DATA_BY_TRADE_ID[augmentTradeId];
+  // const augmentTradeId = statCalcs[0].stat.trade.ids[ModifierType.Augment][0];
+  // const possibleAugments = AUGMENT_DATA_BY_TRADE_ID[augmentTradeId];
+
+  const allTradeIds = statCalcs.map(
+    (c) => c.stat.trade.ids[ModifierType.Augment][0],
+  );
+  const allPossibleAugments = allTradeIds
+    .map((id) => AUGMENT_DATA_BY_TRADE_ID[id])
+    .filter((v) => v !== undefined);
+
+  const augmentRefSets = allPossibleAugments.map(
+    (augGroup) => new Set(augGroup.map((a) => a.refName)),
+  );
+
+  const morePossibleAugments = augmentRefSets.reduce((acc, set) => {
+    return set.intersection(acc);
+  }, augmentRefSets[0]);
+
+  // intersect all possible augments
+  const possibleAugments = allPossibleAugments
+    .map((augGroup) =>
+      augGroup.filter((aug) => morePossibleAugments.has(aug.refName)),
+    )
+    .find((f) => f.length);
+
   if (!possibleAugments) return [];
 
   // something like "Raven-Touched"
-  if (!augmentAppliedValue) {
+  if (!augmentAppliedValue || !augmentAppliedValue.length) {
     const singleAugment = possibleAugments[0];
     return [ITEM_BY_REF("ITEM", singleAugment.refName)![0]];
+  }
+
+  if (augmentAppliedValue.length > 1) {
+    const likelyAugment = possibleAugments.find(
+      (aug) =>
+        new Set(aug.values).intersection(new Set(augmentAppliedValue)).size ===
+        augmentAppliedValue.length,
+    );
+    if (!likelyAugment) return [];
+    return [ITEM_BY_REF("ITEM", likelyAugment.refName)![0]];
   }
 
   // // Calculate how many of this augment are in the item
@@ -2083,7 +2220,7 @@ function determineAugments(
       if (augment.values.length === 1) return augment.values[0];
 
       // stats like "# to # added Lightning Damage"
-      if ((augment.baseStat.match(/#/) || []).length > 1) {
+      if ((augment.baseStat.match(/#/g) || []).length > 1) {
         const sum = augment.values.reduce((a, b) => a + b, 0);
         return sum / augment.values.length || 0;
       }
@@ -2095,11 +2232,12 @@ function determineAugments(
 
   // BFS to find all combinations with minimum count
   const likelyValues =
-    modifiedBfs(augmentAppliedValue, [], availableAugmentValues) ?? [];
+    modifiedBfs(augmentAppliedValue[0], [], availableAugmentValues) ?? [];
 
   return likelyValues.map((v) => {
-    const augment = possibleAugments.find((aug) =>
-      aug.values.some((augVal) => augVal === v),
+    const augment = possibleAugments.find(
+      (aug) =>
+        aug.values.some((augVal) => augVal === v) || avg(aug.values) === v,
     )!;
     return ITEM_BY_REF("ITEM", augment.refName)![0];
   });
@@ -2118,7 +2256,9 @@ function isItemMissingItemClass(section: string[]): boolean {
   return section[0].startsWith(_$.RARITY) && section[1] !== undefined;
 }
 
-export const testExports = {
+// Disable since this is export for tests
+// eslint-disable-next-line @typescript-eslint/naming-convention
+export const __testExports = {
   itemTextToSections,
   findInDatabase,
   parseNamePlate,
@@ -2133,4 +2273,6 @@ export const testExports = {
   parseTrials,
   determineAugments,
   modifiedBfs,
+  parseAugmentSockets,
+  applyAugmentSockets,
 };

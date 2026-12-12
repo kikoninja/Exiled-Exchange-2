@@ -27,7 +27,6 @@ From the repository root:
 ```shell
 cd renderer
 npm ci
-npm run make-index-files
 npm run build
 
 cd ../native

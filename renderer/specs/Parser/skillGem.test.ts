@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { setupTests } from "@specs/vitest.setup";
-import { testExports, parseClipboard } from "@/parser/Parser";
+import { __testExports, parseClipboard } from "@/parser/Parser";
 import {
   MetaSkillGem,
   RareItem,
@@ -17,13 +17,13 @@ describe("isItemMissingItemClass", () => {
     await init("en");
   });
   it("so should now be false for meta skill gem", () => {
-    const sections = testExports.itemTextToSections(MetaSkillGem.rawText);
-    expect(testExports.isItemMissingItemClass(sections[0])).toBeTruthy();
+    const sections = __testExports.itemTextToSections(MetaSkillGem.rawText);
+    expect(__testExports.isItemMissingItemClass(sections[0])).toBeTruthy();
   });
 
   it("should return false for any other item", () => {
-    const sections = testExports.itemTextToSections(RareItem.rawText);
-    expect(testExports.isItemMissingItemClass(sections[0])).toBe(false);
+    const sections = __testExports.itemTextToSections(RareItem.rawText);
+    expect(__testExports.isItemMissingItemClass(sections[0])).toBe(false);
   });
 });
 

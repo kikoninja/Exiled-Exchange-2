@@ -1,5 +1,5 @@
 import { ItemRarity, ParsedItem } from "@/parser/ParsedItem";
-import { testExports } from "@/web/price-check/filters/create-stat-filters";
+import { __testExports } from "@/web/price-check/filters/create-stat-filters";
 import { describe, expect, it } from "vitest";
 import { createTestItem } from "@specs/helper";
 import { StatFilterRoll } from "@/web/price-check/filters/interfaces";
@@ -15,7 +15,7 @@ describe("item mod count tests", () => {
       rarity,
     };
 
-    const res = testExports.itemMaxModifiersBySlot(item, []);
+    const res = __testExports.itemMaxModifiersBySlot(item, []);
 
     expect(res).toEqual([expected * 2, expected, expected]);
   });
@@ -114,7 +114,7 @@ describe("item mod count tests", () => {
         rarity,
       };
 
-      const res = testExports.itemMaxModifiersBySlot(
+      const res = __testExports.itemMaxModifiersBySlot(
         item,
         stats.map((stat) => createTestStatByRef(stat.ref, stat.roll)),
       );

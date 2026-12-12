@@ -77,3 +77,12 @@ export function applyCatalyst(
   item.statsByType = sumStatsByModType(item.newMods);
   recalculateItemProperties(item, oldItem);
 }
+
+export enum AugmentSaveType {
+  Class = "class",
+  CasterWeapon = "casterWeapon",
+  MartialWeapon = "martialWeapon",
+  Sceptre = "spectre",
+  Armour = "armour",
+  All = "all",
+}

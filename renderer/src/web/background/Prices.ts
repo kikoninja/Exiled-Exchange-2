@@ -62,8 +62,6 @@ type PriceDatabase = Array<{
 const RETRY_INTERVAL_MS = 4 * 60 * 1000;
 const UPDATE_INTERVAL_MS = 31 * 60 * 1000;
 const INTEREST_SPAN_MS = 20 * 60 * 1000;
-const MIN_REASONABLE_CORE_PER_DIVINE = 5;
-const MIN_ANY_CORE_PER_DIVINE = 10;
 
 interface DbQuery {
   ns: string;
@@ -114,7 +112,8 @@ export const DivCurrency: CoreCurrency = {
 export const usePoeninja = createGlobalState(() => {
   const leagues = useLeagues();
 
-  const dropEntries = shallowRef<DropEntry[]>([]);
+  // TODO: move out of here
+  const ITEM_DROP = shallowRef<DropEntry[]>([]);
 
   const availableCoreCurrencies = shallowRef<CoreCurrency[]>([]);
   const selectedCoreCurrencyId = computed<"exalted" | "chaos">({
@@ -141,6 +140,13 @@ export const usePoeninja = createGlobalState(() => {
    * core/div
    */
   const xchgRate = shallowRef<number | undefined>(undefined);
+  /**
+   * Current core currency
+   */
+  const xchgRateCurrency = shallowRef<"chaos" | "exalted" | undefined>(
+    undefined,
+  );
+
   const isLoading = shallowRef(false);
   let PRICES_DB: PriceDatabase = [];
   let lastUpdateTime = 0;
@@ -163,9 +169,10 @@ export const usePoeninja = createGlobalState(() => {
       isLoading.value = true;
       downloadController = new AbortController();
 
-      dropEntries.value = await loadProxyJson<DropEntry[]>(
-        "api.exiledexchange2.dev/proxy/data/item-drop.json",
-        downloadController.signal,
+      ITEM_DROP.value = JSON.parse(
+        await Host.proxy("api.exiledexchange2.dev/proxy/data/item-drop.json", {
+          signal: downloadController.signal,
+        }).then((r) => r.text()),
       );
 
       availableCoreCurrencies.value = getAvailableCoreCurrencies().map(
@@ -181,11 +188,14 @@ export const usePoeninja = createGlobalState(() => {
         selectedCoreCurrencyId.value = "exalted";
       }
 
-      const ninjaSchema = await loadProxyJson<NinjaSchema>(
-        "api.exiledexchange2.dev/proxy/data/namespaceMap.json",
-        downloadController.signal,
+      const ninjaSchema: NinjaSchema = JSON.parse(
+        await Host.proxy(
+          "api.exiledexchange2.dev/proxy/data/namespaceMap.json",
+          {
+            signal: downloadController.signal,
+          },
+        ).then((r) => r.text()),
       );
-
       const response = await Host.proxy(
         `api.exiledexchange2.dev/proxy/${selectedLeagueToUrl(true)}/overviewData.json`,
         {
@@ -198,19 +208,30 @@ export const usePoeninja = createGlobalState(() => {
 
       PRICES_DB = splitJsonBlob(jsonBlob, ninjaSchema);
 
-      xchgRate.value = selectCoreRate(
-        ninjaXchg.rates,
-        selectedCoreCurrency.value?.id,
-      );
+      // TODO: update to search for requested currency instead of divine
+      const divineRates = ninjaXchg.rates;
+      const preferred = selectedCoreCurrency.value;
+
+      if (divineRates && Object.values(divineRates).some((v) => v >= 10)) {
+        if (
+          preferred &&
+          preferred.id !== "div" &&
+          divineRates[preferred.id] >= 5
+        ) {
+          xchgRate.value = divineRates[preferred.id];
+          xchgRateCurrency.value = preferred.id;
+        } else {
+          xchgRate.value = divineRates.exalted;
+          xchgRateCurrency.value = "exalted";
+        }
+      }
 
       // Clear cache
       priceCache = new Map<string, CurrencyValue>();
 
       lastUpdateTime = Date.now();
     } catch (e) {
-      if (!isAbortError(e)) {
-        lastUpdateTime = 0;
-      }
+      console.warn(e);
     } finally {
       isLoading.value = false;
     }
@@ -229,10 +250,15 @@ export const usePoeninja = createGlobalState(() => {
       case "Hardcore":
         return "hardcore";
     }
-    if (league.startsWith("HC ")) {
-      return proxy ? "leaguehc" : "runesofaldurhc";
+    if (proxy) {
+      return league;
     }
-    return proxy ? "league" : "runesofaldur";
+
+    const ninjaLeague = league.toLowerCase().replaceAll(" ", "");
+    if (ninjaLeague.startsWith("hc")) {
+      return ninjaLeague.slice(2) + "hc";
+    }
+    return ninjaLeague;
   }
 
   function findPriceByQuery(query: DbQuery) {
@@ -335,6 +361,78 @@ export const usePoeninja = createGlobalState(() => {
     return currency;
   }
 
+  function toDivine(value: CurrencyValue): CurrencyValue {
+    if (value.currency === "div") return value;
+    if (xchgRate.value) {
+      if (xchgRateCurrency.value !== value.currency) {
+        throw new Error(
+          `Cannot convert ${value.currency} to div, current core currency is ${xchgRateCurrency.value}`,
+        );
+      }
+
+      return {
+        min: value.min / xchgRate.value,
+        max: value.max / xchgRate.value,
+        currency: "div",
+      };
+    }
+    return value;
+  }
+
+  function addPrice(
+    addend1: CurrencyValue,
+    addend2: CurrencyValue,
+  ): CurrencyValue {
+    const addend1Div = toDivine(addend1);
+    const addend2Div = toDivine(addend2);
+
+    return autoCurrency([
+      addend1Div.min + addend2Div.min,
+      addend1Div.max + addend2Div.max,
+    ]);
+  }
+
+  function subtractPrice(
+    minuend: CurrencyValue,
+    subtrahend: CurrencyValue,
+  ): CurrencyValue {
+    const minuendDiv = toDivine(minuend);
+    const subtrahendDiv = toDivine(subtrahend);
+
+    return autoCurrency([
+      minuendDiv.min - subtrahendDiv.max,
+      minuendDiv.max - subtrahendDiv.min,
+    ]);
+  }
+
+  function comparePrice(
+    left: CurrencyValue,
+    op: ">" | ">=" | "==" | "===" | "<=" | "<",
+    right: CurrencyValue,
+  ): boolean {
+    const leftDiv = toDivine(left);
+    const rightDiv = toDivine(right);
+
+    switch (op) {
+      case ">":
+        return leftDiv.min > rightDiv.max;
+      case ">=":
+        return leftDiv.min >= rightDiv.max;
+      case "==":
+        return leftDiv.min === rightDiv.max && leftDiv.max === rightDiv.min;
+      case "===":
+        return (
+          left.currency === right.currency &&
+          leftDiv.min === rightDiv.max &&
+          leftDiv.max === rightDiv.min
+        );
+      case "<=":
+        return leftDiv.max <= rightDiv.min;
+      case "<":
+        return leftDiv.max < rightDiv.min;
+    }
+  }
+
   setInterval(() => {
     load();
   }, RETRY_INTERVAL_MS);
@@ -347,6 +445,7 @@ export const usePoeninja = createGlobalState(() => {
 
   watch(selectedCoreCurrencyId, (curr, prev) => {
     if (curr === prev) return;
+    xchgRateCurrency.value = curr ?? "exalted";
     xchgRate.value = undefined;
     PRICES_DB = [];
     load(true);
@@ -361,37 +460,13 @@ export const usePoeninja = createGlobalState(() => {
     cachedCurrencyByQuery,
     initialLoading: () => isLoading.value && !PRICES_DB.length,
     availableCoreCurrencies: readonly(availableCoreCurrencies),
-    ITEM_DROP: dropEntries,
+    ITEM_DROP,
+    // math
+    addPrice,
+    subtractPrice,
+    comparePrice,
   };
 });
-
-async function loadProxyJson<T>(url: string, signal: AbortSignal): Promise<T> {
-  const response = await Host.proxy(url, { signal });
-  return (await response.json()) as T;
-}
-
-function selectCoreRate(
-  rates: Record<string, number>,
-  preferredCurrency: CoreCurrency["id"] | undefined,
-): number | undefined {
-  if (!Object.values(rates).some((value) => value >= MIN_ANY_CORE_PER_DIVINE)) {
-    return undefined;
-  }
-
-  if (
-    preferredCurrency &&
-    preferredCurrency !== "div" &&
-    rates[preferredCurrency] >= MIN_REASONABLE_CORE_PER_DIVINE
-  ) {
-    return rates[preferredCurrency];
-  }
-
-  return rates.exalted;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof DOMException && error.name === "AbortError";
-}
 
 function parseXchg(jsonBlob: string): NinjaXchgRates {
   const RATES = '{"rates":';
@@ -404,6 +479,7 @@ function parseXchg(jsonBlob: string): NinjaXchgRates {
 function splitJsonBlob(jsonBlob: string, schema: NinjaSchema): PriceDatabase {
   const NINJA_OVERVIEW = '{"type":"';
   if (schema.schemaVersion !== 1) {
+    console.warn("Unsupported ninja schema version", schema.schemaVersion);
     return [];
   }
   const NAMESPACE_MAP: Array<{
@@ -490,8 +566,9 @@ export function displayRounding(
   return Math.round(value).toString();
 }
 
-export const testExports = {
+// Disable since this is export for tests
+// eslint-disable-next-line @typescript-eslint/naming-convention
+export const __testExports = {
   parseXchg,
-  selectCoreRate,
   splitJsonBlob,
 };

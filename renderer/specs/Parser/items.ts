@@ -41,6 +41,7 @@ export class TestItem implements ParsedItem {
     | {
         empty: number;
         current: number;
+        available: number;
         normal: number;
         augments: Array<EditorItem | null>;
       }
@@ -49,7 +50,7 @@ export class TestItem implements ParsedItem {
   gemSockets?: { number: number; linked?: number; white: number } | undefined;
   stackSize?: { value: number; max: number } | undefined;
   isUnidentified: boolean = false;
-  isCorrupted: boolean = false;
+  isCorrupted?: { twice?: boolean };
   isUnmodifiable?: boolean | undefined;
   isMirrored?: boolean | undefined;
   influences: ItemInfluence[] = [];
@@ -137,6 +138,7 @@ function createEditorItem(
         categories: [],
         string: displayString,
         values: [value],
+        socketBound: false,
       },
     ],
     baseItem: {
@@ -526,6 +528,7 @@ HighDamageRareItem.requires = {
 HighDamageRareItem.augmentSockets = {
   empty: 0,
   current: 2,
+  available: 2,
   normal: 2,
   augments: [
     createEditorItem("Greater Iron Rune", "18% increased Physical Damage", 18),
@@ -587,6 +590,7 @@ ArmourHighValueRareItem.suffixCount = 3;
 ArmourHighValueRareItem.augmentSockets = {
   empty: 0,
   current: 3,
+  available: 3,
   normal: 2,
   augments: [
     createEditorItem(
@@ -769,7 +773,7 @@ TwoLineOneImplicitItem.implicitCount = 1;
 TwoLineOneImplicitItem.prefixCount = 2;
 TwoLineOneImplicitItem.suffixCount = 2;
 
-TwoLineOneImplicitItem.isCorrupted = true;
+TwoLineOneImplicitItem.isCorrupted = {};
 TwoLineOneImplicitItem.note = "~b/o 1 exalted";
 // #endregion TwoLineOneImplicitItem
 
@@ -931,6 +935,7 @@ FracturedItem.sectionCount = 9;
 FracturedItem.augmentSockets = {
   empty: 0,
   current: 2,
+  available: 2,
   normal: 2,
   augments: [
     createEditorItem("Greater Iron Rune", "18% increased Physical Damage", 18),
@@ -1006,6 +1011,7 @@ FracturedItemNoModMarked.sectionCount = 9;
 FracturedItemNoModMarked.augmentSockets = {
   empty: 0,
   current: 2,
+  available: 2,
   normal: 2,
   augments: [
     createEditorItem("Greater Iron Rune", "18% increased Physical Damage", 18),
@@ -1169,6 +1175,7 @@ ItemAllTheModifierTypes.suffixCount = 3;
 ItemAllTheModifierTypes.augmentSockets = {
   empty: 0,
   current: 2,
+  available: 2,
   normal: 2,
   augments: [
     createEditorItem("Greater Iron Rune", "18% increased Physical Damage", 18),
@@ -1179,7 +1186,7 @@ ItemAllTheModifierTypes.augmentSockets = {
     ),
   ],
 };
-ItemAllTheModifierTypes.isCorrupted = true;
+ItemAllTheModifierTypes.isCorrupted = {};
 ItemAllTheModifierTypes.isFractured = true;
 
 // #endregion ItemAllTheModifierTypes
@@ -1233,6 +1240,7 @@ SpectreIncSpirit.skillCount = 1;
 SpectreIncSpirit.augmentSockets = {
   empty: 0,
   current: 1,
+  available: 1,
   normal: 1,
   augments: [null],
 };
@@ -1333,3 +1341,184 @@ CharmQuality.prefixCount = 1;
 CharmQuality.suffixCount = 1;
 
 // #endregion CharmQuality
+
+// #region BowThreeAugments
+export const BowThreeAugments = new TestItem(`Item Class: Bows
+Rarity: Rare
+Oblivion Branch
+Obliterator Bow
+--------
+Quality: +20% (augmented)
+Physical Damage: 288-534 (augmented)
+Fire Damage: 47-92 (fire)
+Critical Hit Chance: 8.45% (augmented)
+Attacks per Second: 1.27 (augmented)
+--------
+Requires: Level 78, 163 Dex
+--------
+Sockets: S S S
+--------
+Item Level: 80
+--------
+38% increased Physical Damage (rune)
+Bow Attacks fire an additional Arrow (rune)
+--------
+{ Implicit Modifier }
+50% reduced Projectile Range
+--------
+{ Prefix Modifier "Cruel" (Tier: 3) — Damage, Physical, Attack }
+151(135-154)% increased Physical Damage
+{ Desecrated Prefix Modifier "Razor-sharp" (Tier: 3) — Damage, Physical, Attack }
+Adds 21(16-24) to 39(28-42) Physical Damage
+{ Prefix Modifier "Blasting" (Tier: 3) — Damage, Elemental, Fire, Attack }
+Adds 47(47-59) to 92(74-97) Fire Damage
+{ Suffix Modifier "of Renown" (Tier: 2) — Attack, Speed }
+15(14-16)% increased Attack Speed
+{ Suffix Modifier "of the Vampire" (Tier: 1) — Life, Physical, Attack }
+Leeches 9.6(9-9.9)% of Physical Damage as Life
+{ Crafted Suffix Modifier "of Calamity" (Tier: 3) — Attack, Critical }
++3.45(3.11-3.8)% to Critical Hit Chance
+--------
+Corrupted
+`);
+
+BowThreeAugments.category = ItemCategory.Bow;
+BowThreeAugments.rarity = ItemRarity.Rare;
+BowThreeAugments.itemLevel = 80;
+BowThreeAugments.quality = 20;
+BowThreeAugments.weaponPHYSICAL = 411;
+BowThreeAugments.weaponFIRE = 69.5;
+BowThreeAugments.weaponELEMENTAL = BowThreeAugments.weaponFIRE;
+BowThreeAugments.weaponCRIT = 8.45;
+BowThreeAugments.weaponAS = 1.27;
+BowThreeAugments.requires = {
+  level: 78,
+  str: 0,
+  dex: 163,
+  int: 0,
+};
+
+BowThreeAugments.info.refName = "Obliterator Bow";
+BowThreeAugments.sectionCount = 9;
+BowThreeAugments.prefixCount = 3;
+BowThreeAugments.suffixCount = 3;
+BowThreeAugments.implicitCount = 1;
+BowThreeAugments.augmentSockets = {
+  empty: 0,
+  current: 3,
+  available: 3,
+  normal: 2,
+  augments: [
+    createEditorItem("Perfect Iron Rune", "20% increased Physical Damage", 20),
+    createEditorItem("Greater Iron Rune", "18% increased Physical Damage", 18),
+    createEditorItem(
+      "Countess Seske's Rune of Archery",
+      "Bow Attacks fire an additional Arrow",
+      1,
+    ),
+  ],
+};
+
+// #endregion BowThreeAugments
+
+// #region HighCritWeapon
+export const HighCritWeapon = new TestItem(`Item Class: Talismans
+Rarity: Magic
+Devastating Spiny Talisman of Unmaking
+--------
+Physical Damage: 60-99
+Critical Hit Chance: 15.95% (augmented)
+Attacks per Second: 1.25
+--------
+Requires: Level 67, 258 (augmented) Str, 195 (augmented) Int
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Devastating" (Tier: 1) — Damage, Elemental, Fire, Cold, Lightning }
+121(120-139)% increased Elemental Damage with Attacks
+{ Suffix Modifier "of Unmaking" (Tier: 1) — Attack, Critical }
++4.95(4.41-5)% to Critical Hit Chance
+`);
+
+HighCritWeapon.category = ItemCategory.Talisman;
+HighCritWeapon.rarity = ItemRarity.Magic;
+HighCritWeapon.itemLevel = 81;
+HighCritWeapon.weaponPHYSICAL = 79.5;
+HighCritWeapon.weaponCRIT = 15.95;
+HighCritWeapon.weaponAS = 1.25;
+HighCritWeapon.requires = {
+  level: 67,
+  str: 258,
+  dex: 0,
+  int: 195,
+};
+
+HighCritWeapon.info.refName = "Spiny Talisman";
+HighCritWeapon.sectionCount = 5;
+HighCritWeapon.prefixCount = 1;
+HighCritWeapon.suffixCount = 1;
+
+// #endregion HighCritWeapon
+
+// #region BloodMagicHelmet
+export const BloodMagicHelmet = new TestItem(`Item Class: Helmets
+Rarity: Unique
+Mask of the Sanguimancer
+Face Mask
+--------
+Evasion Rating: 63 (augmented)
+Energy Shield: 32 (augmented)
+--------
+Requires: Level 30, 10 Dex, 10 Int
+--------
+Sockets: S
+--------
+Item Level: 82
+--------
+18% increased Armour, Evasion and Energy Shield (rune)
+--------
+{ Unique Modifier — Attribute }
++13(10-20) to Strength
+{ Unique Modifier — Attribute }
++17(10-20) to Intelligence
+{ Unique Modifier — Caster, Critical }
+21(20-40)% increased Critical Hit Chance for Spells
+{ Unique Modifier — Life, Mana }
+Blood Magic — Unscalable Value
+{ Unique Modifier — Evasion, Energy Shield }
++21(20-25) to Evasion Rating
++11(10-15) to maximum Energy Shield
+--------
+A terror of ancient times, his identity
+remains lost... but his power does not.
+`);
+
+BloodMagicHelmet.category = ItemCategory.Helmet;
+BloodMagicHelmet.rarity = ItemRarity.Unique;
+BloodMagicHelmet.armourES = 44;
+BloodMagicHelmet.itemLevel = 82;
+BloodMagicHelmet.requires = {
+  level: 30,
+  str: 0,
+  dex: 10,
+  int: 10,
+};
+
+BloodMagicHelmet.info.refName = "Mask of the Sanguimancer";
+BloodMagicHelmet.sectionCount = 8;
+BloodMagicHelmet.uniqueAffixCount = 5;
+BloodMagicHelmet.rollingUniqueAffixCount = 5;
+BloodMagicHelmet.augmentSockets = {
+  empty: 0,
+  current: 1,
+  available: 1,
+  normal: 1,
+  augments: [
+    createEditorItem(
+      "Greater Iron Rune",
+      "18% increased Armour, Evasion and Energy Shield",
+      18,
+    ),
+  ],
+};
+// #endregion BloodMagicHelmet

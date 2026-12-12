@@ -4,14 +4,14 @@
     @keydown.prevent
     :placeholder="modelValue || t('settings.no_key')"
     :class="{ 'placeholder-red-400': !modelValue }"
-    class="rounded bg-gray-900 px-1 text-center font-poe"
+    class="font-poe rounded bg-gray-900 px-1 text-center"
   />
 </template>
 
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
 import { useI18n } from "vue-i18n";
-import { HotkeyCodes, hotkeyToString } from "@ipc/KeyToCode";
+import { KeyToCode, hotkeyToString } from "@ipc/KeyToCode";
 
 export default defineComponent({
   emits: ["update:modelValue"],
@@ -55,7 +55,7 @@ export default defineComponent({
           code = "Cancel";
         }
 
-        if (HotkeyCodes.has(code)) {
+        if ((KeyToCode as Record<string, number>)[code]) {
           code = hotkeyToString([code], ctrlKey, shiftKey, altKey);
           if (code.includes("F12")) return;
           if (props.noModKeys && code.includes("+")) return;

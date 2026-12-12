@@ -32,7 +32,6 @@ command -v ydotool >/dev/null || {
 (
   cd "$ROOT_DIR/renderer"
   npm ci
-  npm run make-index-files
   npm run build
 )
 
